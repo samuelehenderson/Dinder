@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dinder</title>
+<script src="/socket.io/socket.io.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Montserrat:wght@400;600;700;800;900&family=Quicksand:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#fff5f0;--card:#fff;--primary:#fd267a;--primary-light:#ff8fab;
+    --green:#51cf66;--green-light:#b2f2bb;--gold:#ffd43b;
+    --text:#2d1b0e;--text-dim:#8a7060;--text-light:#bba898;
+    --shadow:0 8px 32px rgba(45,27,14,0.12);--radius:20px;
+    --nope:#fd267a;--yum:#51cf66;
+  }
+  html,body{height:100%;overflow:hidden;background:var(--bg);font-family:'Quicksand',sans-serif;color:var(--text);-webkit-tap-highlight-color:transparent;user-select:none}
+  body{display:flex;flex-direction:column;align-items:center}
+
+  .screen{display:none;flex-direction:column;align-items:center;width:100%;max-width:420px;padding:20px;height:100%;gap:12px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .screen.active{display:flex}
+
+  h1{font-family:'Fredoka',sans-serif;font-size:2.2em;color:var(--primary);text-align:center}
+  .logo{font-family:'Montserrat',sans-serif;font-weight:900;font-size:2.8em;text-align:center;letter-spacing:-1px;
+    background:linear-gradient(135deg,#fd267a,#ff6036);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+    filter:drop-shadow(0 2px 8px rgba(253,38,122,0.3))}
+  h2{font-family:'Fredoka',sans-serif;font-size:1.5em;color:var(--text);text-align:center}
+  .sub{color:var(--text-dim);font-size:0.95em;text-align:center;font-weight:600}
+
+  .btn{font-family:'Fredoka',sans-serif;font-weight:700;font-size:1.05em;border:none;border-radius:var(--radius);padding:14px 32px;cursor:pointer;width:100%;max-width:300px;transition:transform 0.12s}
+  .btn:active{transform:scale(0.96)}
+  .btn-primary{background:linear-gradient(135deg,#fd267a,#ff6036);color:#fff;box-shadow:0 4px 16px rgba(253,38,122,0.3)}
+  .btn-green{background:linear-gradient(135deg,var(--green),#69db7c);color:#fff;box-shadow:0 4px 16px rgba(81,207,102,0.3)}
+  .btn-outline{background:transparent;border:2px solid var(--primary-light);color:var(--primary)}
+  .btn-sm{padding:10px 20px;font-size:0.9em;width:auto;max-width:none}
+
+  input,select{font-family:'Quicksand',sans-serif;font-size:1em;font-weight:600;background:var(--card);border:2px solid #f0e0d6;border-radius:var(--radius);padding:14px 18px;color:var(--text);width:100%;max-width:300px;text-align:center;outline:none}
+  input:focus,select:focus{border-color:var(--primary)}
+  input::placeholder{color:var(--text-light)}
+
+  .room-code{font-family:'Fredoka',sans-serif;font-size:2em;color:var(--primary);letter-spacing:3px;background:var(--card);border-radius:var(--radius);padding:12px 24px;box-shadow:var(--shadow)}
+  .gap{height:10px}
+  .error{color:var(--primary);font-weight:700;font-size:0.9em}
+  .or-div{color:var(--text-light);font-weight:700}
+
+  .player-list{list-style:none;text-align:center}
+  .player-list li{padding:6px 0;font-weight:700;color:var(--text)}
+  .player-list li::before{content:'🍽️ '}
+
+  /* ── Swipe card stack ──────────────── */
+  .card-stack{position:relative;width:100%;max-width:340px;height:420px;margin:10px 0}
+  .swipe-card{
+    position:absolute;top:0;left:0;right:0;
+    height:400px;background:var(--card);border-radius:var(--radius);
+    box-shadow:var(--shadow);overflow:hidden;
+    touch-action:none;cursor:grab;
+    transition:box-shadow 0.2s;
+  }
+  .swipe-card:active{cursor:grabbing}
+  .card-emoji{font-size:5em;text-align:center;padding:20px 0 10px;line-height:1}
+  .card-body{padding:0 20px 20px}
+  .card-name{font-family:'Fredoka',sans-serif;font-size:1.4em;text-align:center;margin-bottom:6px}
+  .card-desc{color:var(--text-dim);font-size:0.85em;text-align:center;line-height:1.4;margin-bottom:12px}
+  .card-tags{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:10px}
+  .card-tag{font-size:0.75em;font-weight:700;padding:4px 10px;border-radius:20px;background:#fff0eb;color:var(--primary)}
+  .card-tag.time{background:#e8faf0;color:#2b8a4e}
+  .card-tag.diff{background:#fff9db;color:#c77c00}
+  .card-tag.cuisine{background:#edf2ff;color:#4263eb}
+  .card-ingredients{font-size:0.8em;color:var(--text-dim);text-align:center;line-height:1.5}
+
+  .swipe-label{
+    position:absolute;top:20px;padding:8px 20px;font-family:'Fredoka',sans-serif;
+    font-size:1.8em;font-weight:700;border-radius:12px;border:4px solid;
+    transform:rotate(-20deg);opacity:0;pointer-events:none;z-index:10;
+  }
+  .swipe-label.yum{left:20px;color:var(--yum);border-color:var(--yum)}
+  .swipe-label.nope{right:20px;color:var(--nope);border-color:var(--nope);transform:rotate(20deg)}
+
+  .swipe-buttons{display:flex;gap:20px;justify-content:center}
+  .swipe-btn{
+    width:64px;height:64px;border-radius:50%;border:3px solid;
+    font-size:1.8em;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:transform 0.15s;background:var(--card);box-shadow:var(--shadow);
+  }
+  .swipe-btn:active{transform:scale(0.9)}
+  .swipe-btn.nope-btn{border-color:var(--nope);color:var(--nope)}
+  .swipe-btn.yum-btn{border-color:var(--yum);color:var(--yum)}
+
+  .progress-text{font-weight:700;color:var(--text-dim);font-size:0.85em}
+
+  /* ── Results ────────────────────────── */
+  .match-card{
+    background:var(--card);border-radius:var(--radius);padding:14px;
+    box-shadow:var(--shadow);width:100%;display:flex;align-items:center;gap:12px;
+    cursor:pointer;transition:transform 0.12s;
+  }
+  .match-card:active{transform:scale(0.98)}
+  .match-card.selected{border:3px solid var(--green);background:#f0fef4}
+  .match-card .match-emoji{font-size:2.2em}
+  .match-card .match-info{flex:1}
+  .match-card .match-name{font-family:'Fredoka',sans-serif;font-size:1.05em}
+  .match-card .match-meta{font-size:0.8em;color:var(--text-dim)}
+  .match-badge{font-size:0.7em;font-weight:700;padding:3px 8px;border-radius:10px}
+  .match-badge.perfect{background:#d3f9d8;color:#2b8a4e}
+  .match-badge.partial{background:#fff3bf;color:#c77c00}
+  .match-check{font-size:1.4em}
+
+  .section-title{font-family:'Fredoka',sans-serif;font-size:1.1em;color:var(--text-dim);align-self:flex-start;padding-left:4px;margin-top:8px}
+
+  /* ── Grocery list ──────────────────── */
+  .grocery-item{
+    display:flex;align-items:center;gap:10px;padding:10px 14px;
+    background:var(--card);border-radius:12px;width:100%;
+    font-size:0.9em;transition:opacity 0.2s;
+  }
+  .grocery-item.checked{opacity:0.4;text-decoration:line-through}
+  .grocery-check{width:24px;height:24px;border-radius:6px;border:2px solid #ddd;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:0.8em}
+  .grocery-check.done{background:var(--green);border-color:var(--green);color:#fff}
+  .grocery-text{flex:1;font-weight:600}
+  .grocery-used{font-size:0.7em;color:var(--text-light)}
+
+  /* ── Day planner ────────────────────── */
+  .day-slot{
+    display:flex;align-items:center;gap:10px;padding:12px 14px;
+    background:var(--card);border-radius:12px;width:100%;box-shadow:0 2px 8px rgba(0,0,0,0.05);
+  }
+  .day-label{font-family:'Fredoka',sans-serif;font-weight:700;color:var(--primary);width:40px;flex-shrink:0}
+  .day-meal{flex:1;font-weight:600}
+  .day-emoji{font-size:1.5em}
+
+  .waiting-dots::after{content:'';animation:dots 1.5s steps(4,end) infinite}
+  @keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+
+  .filters-row{display:flex;gap:8px;width:100%;max-width:300px}
+  .filters-row select{width:50%;text-align:left;font-size:0.9em;padding:10px 12px}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div class="screen active" id="screen-home">
+  <div class="logo">🍽️ dinder</div>
+  <p class="sub">Swipe right on dinners you love.<br>Match with your crew. Plan the week!</p>
+  <div class="gap"></div>
+  <input type="text" id="player-name" placeholder="Your name" maxlength="16" autocomplete="off">
+  <div class="gap"></div>
+  <button class="btn btn-primary" onclick="createSession()">Start a Session</button>
+  <div class="or-div">— or —</div>
+  <input type="text" id="join-code" placeholder="Enter session code" maxlength="12" autocomplete="off" style="text-transform:uppercase">
+  <button class="btn btn-outline" onclick="joinSession()">Join Session</button>
+  <p class="error" id="home-error"></p>
+</div>
+
+<!-- LOBBY -->
+<div class="screen" id="screen-lobby">
+  <div class="logo" style="font-size:1.8em">🍽️ dinder</div>
+  <div class="room-code" id="lobby-code"></div>
+  <p class="sub">Share this code!</p>
+  <div class="gap"></div>
+  <ul class="player-list" id="lobby-players"></ul>
+  <div class="gap"></div>
+  <div id="host-controls">
+    <p class="sub">Filters (optional):</p>
+    <div class="filters-row">
+      <select id="filter-cuisine">
+        <option value="all">All Cuisines</option>
+        <option value="American">American</option>
+        <option value="Mexican">Mexican</option>
+        <option value="Italian">Italian</option>
+        <option value="Asian">Asian</option>
+        <option value="Mediterranean">Mediterranean</option>
+      </select>
+      <select id="filter-speed">
+        <option value="all">Any Time</option>
+        <option value="quick">Quick (≤30m)</option>
+        <option value="slow">Longer</option>
+      </select>
+    </div>
+    <div class="gap"></div>
+    <button class="btn btn-primary" id="start-btn" onclick="startSwiping()">Start Swiping! 👆</button>
+  </div>
+  <p class="sub" id="lobby-wait" style="display:none">Waiting for host to start...</p>
+</div>
+
+<!-- SWIPING -->
+<div class="screen" id="screen-swipe">
+  <div style="display:flex;justify-content:space-between;width:100%;max-width:340px;align-items:center">
+    <span class="progress-text" id="swipe-progress">1 / 20</span>
+    <span class="progress-text" id="swipe-liked">❤️ 0</span>
+  </div>
+  <div class="card-stack" id="card-stack"></div>
+  <div class="swipe-buttons">
+    <button class="swipe-btn nope-btn" onclick="swipeNope()">✕</button>
+    <button class="swipe-btn yum-btn" onclick="swipeYum()">♥</button>
+  </div>
+</div>
+
+<!-- WAITING FOR OTHERS -->
+<div class="screen" id="screen-waiting">
+  <h1>🍳</h1>
+  <h2>You're done!</h2>
+  <p class="sub">Waiting for others to finish swiping<span class="waiting-dots"></span></p>
+  <p class="sub" id="waiting-progress"></p>
+</div>
+
+<!-- RESULTS / MATCHES -->
+<div class="screen" id="screen-results">
+  <h1>🎉 Matches!</h1>
+  <p class="sub" id="results-summary"></p>
+  <p class="sub">Tap meals to pick your week (7 dinners):</p>
+  <div class="section-title" id="perfect-title">💕 Everyone Loved</div>
+  <div id="perfect-matches" style="display:flex;flex-direction:column;gap:8px;width:100%"></div>
+  <div class="section-title" id="partial-title">👍 Most Liked</div>
+  <div id="partial-matches" style="display:flex;flex-direction:column;gap:8px;width:100%"></div>
+  <div class="gap"></div>
+  <p class="sub" id="selected-count">0 / 7 selected</p>
+  <button class="btn btn-green" id="plan-btn" onclick="submitMealPlan()" disabled>Plan My Week! 📅</button>
+</div>
+
+<!-- WEEKLY PLAN + GROCERY -->
+<div class="screen" id="screen-grocery">
+  <h1>📅 This Week</h1>
+  <div id="week-plan" style="display:flex;flex-direction:column;gap:6px;width:100%"></div>
+  <div class="gap"></div>
+  <h2>🛒 Grocery List</h2>
+  <p class="sub" id="grocery-count"></p>
+  <div style="display:flex;gap:8px;justify-content:center;margin:6px 0">
+    <button class="btn btn-outline btn-sm" onclick="copyGroceryList()">📋 Copy List</button>
+    <button class="btn btn-primary btn-sm" onclick="shareGroceryList()">📤 Share</button>
+  </div>
+  <p class="sub" id="copy-confirm" style="color:var(--green);min-height:1.2em"></p>
+  <div id="grocery-list" style="display:flex;flex-direction:column;gap:4px;width:100%"></div>
+  <div class="gap"></div>
+  <button class="btn btn-primary" onclick="location.reload()">New Session</button>
+</div>
+
+<script>
+var socket = io();
+var sessionCode = null;
+var isHost = false;
+var recipeDeck = [];
+var currentCardIndex = 0;
+var likedCount = 0;
+var selectedMealIds = [];
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active')});
+  document.getElementById(id).classList.add('active');
+}
+
+// ── Home ──────────────────────────────────
+function createSession() {
+  var name = document.getElementById('player-name').value.trim() || 'Person 1';
+  document.getElementById('home-error').textContent = '';
+
+  socket.emit('create-session', { name: name }, function(res) {
+    if (res.success) {
+      sessionCode = res.code;
+      isHost = true;
+      document.getElementById('lobby-code').textContent = res.code;
+      document.getElementById('host-controls').style.display = '';
+      document.getElementById('lobby-wait').style.display = 'none';
+      showScreen('screen-lobby');
+      updateLobby([name]);
+    } else {
+      document.getElementById('home-error').textContent = res.error || 'Something went wrong';
+    }
+  });
+}
+
+function joinSession() {
+  var name = document.getElementById('player-name').value.trim() || 'Person';
+  var code = document.getElementById('join-code').value.trim().toUpperCase();
+  document.getElementById('home-error').textContent = '';
+  if (!code) { document.getElementById('home-error').textContent = 'Enter a code!'; return; }
+
+  socket.emit('join-session', { code: code, name: name }, function(res) {
+    if (res.success) {
+      sessionCode = res.code;
+      isHost = false;
+      document.getElementById('lobby-code').textContent = res.code;
+      document.getElementById('host-controls').style.display = 'none';
+      document.getElementById('lobby-wait').style.display = '';
+      showScreen('screen-lobby');
+    } else {
+      document.getElementById('home-error').textContent = res.error;
+    }
+  });
+}
+
+function updateLobby(players) {
+  var list = document.getElementById('lobby-players');
+  list.innerHTML = '';
+  players.forEach(function(p) {
+    var li = document.createElement('li');
+    li.textContent = p;
+    list.appendChild(li);
+  });
+}
+
+socket.on('session-update', function(data) {
+  updateLobby(data.players);
+});
+
+function startSwiping() {
+  var cuisine = document.getElementById('filter-cuisine').value;
+  var speed = document.getElementById('filter-speed').value;
+  socket.emit('start-swiping', { code: sessionCode, filters: { cuisine: cuisine, speed: speed } });
+}
+
+// ── Swiping ───────────────────────────────
+socket.on('swiping-started', function(data) {
+  // Fetch recipes based on filters
+  var params = new URLSearchParams();
+  if (data.filters.cuisine) params.set('cuisine', data.filters.cuisine);
+  if (data.filters.speed) params.set('speed', data.filters.speed);
+
+  fetch('/api/recipes?' + params.toString())
+    .then(function(r) { return r.json(); })
+    .then(function(recipes) {
+      recipeDeck = recipes;
+      currentCardIndex = 0;
+      likedCount = 0;
+      document.getElementById('swipe-liked').textContent = '❤️ 0';
+      renderCards();
+      showScreen('screen-swipe');
+    });
+});
+
+function renderCards() {
+  var stack = document.getElementById('card-stack');
+  stack.innerHTML = '';
+
+  if (currentCardIndex >= recipeDeck.length) {
+    finishSwiping();
+    return;
+  }
+
+  // Show current card and next card behind it
+  var showCount = Math.min(2, recipeDeck.length - currentCardIndex);
+  for (var i = showCount - 1; i >= 0; i--) {
+    var recipe = recipeDeck[currentCardIndex + i];
+    var card = createCard(recipe, i === 0);
+    if (i > 0) {
+      card.style.transform = 'scale(0.95) translateY(10px)';
+      card.style.zIndex = '1';
+    } else {
+      card.style.zIndex = '5';
+    }
+    stack.appendChild(card);
+  }
+
+  document.getElementById('swipe-progress').textContent = (currentCardIndex + 1) + ' / ' + recipeDeck.length;
+}
+
+function createCard(recipe, isTop) {
+  var card = document.createElement('div');
+  card.className = 'swipe-card';
+  card.innerHTML =
+    '<div class="swipe-label yum" id="label-yum">YUM!</div>' +
+    '<div class="swipe-label nope" id="label-nope">NOPE</div>' +
+    '<div class="card-emoji">' + recipe.emoji + '</div>' +
+    '<div class="card-body">' +
+      '<div class="card-name">' + recipe.name + '</div>' +
+      '<div class="card-desc">' + recipe.description + '</div>' +
+      '<div class="card-tags">' +
+        '<span class="card-tag time">⏱ ' + recipe.time + ' min</span>' +
+        '<span class="card-tag diff">' + recipe.difficulty + '</span>' +
+        '<span class="card-tag cuisine">' + recipe.cuisine + '</span>' +
+        '<span class="card-tag">🍽 ' + recipe.servings + '</span>' +
+      '</div>' +
+    '</div>';
+
+  if (isTop) setupSwipeGesture(card, recipe);
+  return card;
+}
+
+// ── Swipe gesture ─────────────────────────
+function setupSwipeGesture(card, recipe) {
+  var startX = 0, startY = 0, currentX = 0, isDragging = false;
+
+  function onStart(e) {
+    isDragging = true;
+    var pos = e.touches ? e.touches[0] : e;
+    startX = pos.clientX;
+    startY = pos.clientY;
+    card.style.transition = 'none';
+  }
+
+  function onMove(e) {
+    if (!isDragging) return;
+    e.preventDefault();
+    var pos = e.touches ? e.touches[0] : e;
+    currentX = pos.clientX - startX;
+    var rotation = currentX * 0.08;
+    card.style.transform = 'translateX(' + currentX + 'px) rotate(' + rotation + 'deg)';
+
+    // Show labels
+    var yumLabel = card.querySelector('.yum');
+    var nopeLabel = card.querySelector('.nope');
+    if (currentX > 30) {
+      yumLabel.style.opacity = Math.min((currentX - 30) / 60, 1);
+      nopeLabel.style.opacity = 0;
+    } else if (currentX < -30) {
+      nopeLabel.style.opacity = Math.min((-currentX - 30) / 60, 1);
+      yumLabel.style.opacity = 0;
+    } else {
+      yumLabel.style.opacity = 0;
+      nopeLabel.style.opacity = 0;
+    }
+  }
+
+  function onEnd(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    card.style.transition = 'transform 0.3s ease-out, opacity 0.3s ease-out';
+
+    if (currentX > 80) {
+      // Swiped right — YUM
+      card.style.transform = 'translateX(500px) rotate(30deg)';
+      card.style.opacity = '0';
+      setTimeout(function() { handleSwipe(recipe, true); }, 200);
+    } else if (currentX < -80) {
+      // Swiped left — NOPE
+      card.style.transform = 'translateX(-500px) rotate(-30deg)';
+      card.style.opacity = '0';
+      setTimeout(function() { handleSwipe(recipe, false); }, 200);
+    } else {
+      // Snap back
+      card.style.transform = 'translateX(0) rotate(0)';
+      card.querySelector('.yum').style.opacity = 0;
+      card.querySelector('.nope').style.opacity = 0;
+    }
+    currentX = 0;
+  }
+
+  card.addEventListener('touchstart', onStart, { passive: true });
+  card.addEventListener('touchmove', onMove, { passive: false });
+  card.addEventListener('touchend', onEnd);
+  card.addEventListener('mousedown', onStart);
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onEnd);
+}
+
+function handleSwipe(recipe, liked) {
+  socket.emit('swipe', { code: sessionCode, recipeId: recipe.id, liked: liked });
+
+  if (liked) {
+    likedCount++;
+    document.getElementById('swipe-liked').textContent = '❤️ ' + likedCount;
+    playSwipeSound(true);
+  } else {
+    playSwipeSound(false);
+  }
+
+  currentCardIndex++;
+  renderCards();
+}
+
+function swipeYum() {
+  if (currentCardIndex >= recipeDeck.length) return;
+  var recipe = recipeDeck[currentCardIndex];
+  var card = document.querySelector('.swipe-card[style*="z-index: 5"], .swipe-card:last-child');
+  if (card) {
+    card.style.transition = 'transform 0.3s ease-out, opacity 0.3s ease-out';
+    card.style.transform = 'translateX(500px) rotate(30deg)';
+    card.style.opacity = '0';
+  }
+  setTimeout(function() { handleSwipe(recipe, true); }, 200);
+}
+
+function swipeNope() {
+  if (currentCardIndex >= recipeDeck.length) return;
+  var recipe = recipeDeck[currentCardIndex];
+  var card = document.querySelector('.swipe-card[style*="z-index: 5"], .swipe-card:last-child');
+  if (card) {
+    card.style.transition = 'transform 0.3s ease-out, opacity 0.3s ease-out';
+    card.style.transform = 'translateX(-500px) rotate(-30deg)';
+    card.style.opacity = '0';
+  }
+  setTimeout(function() { handleSwipe(recipe, false); }, 200);
+}
+
+function finishSwiping() {
+  socket.emit('done-swiping', { code: sessionCode });
+  showScreen('screen-waiting');
+}
+
+socket.on('swipe-progress', function(data) {
+  document.getElementById('waiting-progress').textContent = data.done + ' / ' + data.total + ' done';
+});
+
+// ── Matches ───────────────────────────────
+socket.on('matches-ready', function(data) {
+  selectedMealIds = [];
+
+  document.getElementById('results-summary').textContent =
+    data.perfect.length + ' perfect matches, ' + data.partial.length + ' close matches!';
+
+  var perfectEl = document.getElementById('perfect-matches');
+  perfectEl.innerHTML = '';
+  if (data.perfect.length === 0) {
+    document.getElementById('perfect-title').style.display = 'none';
+  } else {
+    document.getElementById('perfect-title').style.display = '';
+    data.perfect.forEach(function(r) { perfectEl.appendChild(createMatchCard(r, 'perfect')); });
+  }
+
+  var partialEl = document.getElementById('partial-matches');
+  partialEl.innerHTML = '';
+  if (data.partial.length === 0) {
+    document.getElementById('partial-title').style.display = 'none';
+  } else {
+    document.getElementById('partial-title').style.display = '';
+    data.partial.forEach(function(r) {
+      partialEl.appendChild(createMatchCard(r, 'partial', r.likes + '/' + data.totalPlayers));
+    });
+  }
+
+  updateSelectedCount();
+  showScreen('screen-results');
+});
+
+function createMatchCard(recipe, type, likeText) {
+  var card = document.createElement('div');
+  card.className = 'match-card';
+  card.setAttribute('data-id', recipe.id);
+
+  var badge = type === 'perfect' ?
+    '<span class="match-badge perfect">💕 Perfect</span>' :
+    '<span class="match-badge partial">👍 ' + likeText + '</span>';
+
+  card.innerHTML =
+    '<span class="match-emoji">' + recipe.emoji + '</span>' +
+    '<div class="match-info">' +
+      '<div class="match-name">' + recipe.name + '</div>' +
+      '<div class="match-meta">⏱ ' + recipe.time + 'm · ' + recipe.cuisine + ' ' + badge + '</div>' +
+    '</div>' +
+    '<span class="match-check"></span>';
+
+  card.onclick = function() { toggleMeal(card, recipe.id); };
+  return card;
+}
+
+function toggleMeal(card, id) {
+  var idx = selectedMealIds.indexOf(id);
+  if (idx >= 0) {
+    selectedMealIds.splice(idx, 1);
+    card.classList.remove('selected');
+    card.querySelector('.match-check').textContent = '';
+  } else {
+    if (selectedMealIds.length >= 7) return;
+    selectedMealIds.push(id);
+    card.classList.add('selected');
+    card.querySelector('.match-check').textContent = '✓';
+  }
+  updateSelectedCount();
+}
+
+function updateSelectedCount() {
+  document.getElementById('selected-count').textContent = selectedMealIds.length + ' / 7 selected';
+  document.getElementById('plan-btn').disabled = selectedMealIds.length === 0;
+  document.getElementById('plan-btn').textContent = selectedMealIds.length >= 7 ? 'Plan My Week! 📅' : 'Plan with ' + selectedMealIds.length + ' meals';
+}
+
+function submitMealPlan() {
+  socket.emit('select-meals', { code: sessionCode, mealIds: selectedMealIds });
+}
+
+// ── Grocery list ──────────────────────────
+var DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+var currentGroceryData = null;
+
+socket.on('grocery-list', function(data) {
+  currentGroceryData = data;
+
+  // Weekly plan
+  var planEl = document.getElementById('week-plan');
+  planEl.innerHTML = '';
+  for (var i = 0; i < data.meals.length && i < 7; i++) {
+    var slot = document.createElement('div');
+    slot.className = 'day-slot';
+    slot.innerHTML =
+      '<span class="day-label">' + DAYS[i] + '</span>' +
+      '<span class="day-emoji">' + data.meals[i].emoji + '</span>' +
+      '<span class="day-meal">' + data.meals[i].name + '</span>';
+    planEl.appendChild(slot);
+  }
+
+  // Grocery list
+  document.getElementById('grocery-count').textContent = data.groceries.length + ' items';
+  document.getElementById('copy-confirm').textContent = '';
+  var listEl = document.getElementById('grocery-list');
+  listEl.innerHTML = '';
+  data.groceries.forEach(function(g) {
+    var item = document.createElement('div');
+    item.className = 'grocery-item';
+    item.innerHTML =
+      '<div class="grocery-check" onclick="toggleGrocery(this)"></div>' +
+      '<span class="grocery-text">' + g.item + '</span>' +
+      '<span class="grocery-used">(' + g.recipes.length + ' meal' + (g.recipes.length > 1 ? 's' : '') + ')</span>';
+    listEl.appendChild(item);
+  });
+
+  showScreen('screen-grocery');
+});
+
+function buildGroceryText() {
+  if (!currentGroceryData) return '';
+  var text = '🍽️ DINDER — This Week\'s Dinners\n';
+  text += '━━━━━━━━━━━━━━━━━━━━━\n';
+  for (var i = 0; i < currentGroceryData.meals.length && i < 7; i++) {
+    text += DAYS[i] + ': ' + currentGroceryData.meals[i].emoji + ' ' + currentGroceryData.meals[i].name + '\n';
+  }
+  text += '\n🛒 GROCERY LIST (' + currentGroceryData.groceries.length + ' items)\n';
+  text += '━━━━━━━━━━━━━━━━━━━━━\n';
+  currentGroceryData.groceries.forEach(function(g) {
+    text += '☐ ' + g.item + '\n';
+  });
+  return text;
+}
+
+function copyGroceryList() {
+  var text = buildGroceryText();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() {
+      document.getElementById('copy-confirm').textContent = '✓ Copied to clipboard!';
+      setTimeout(function() { document.getElementById('copy-confirm').textContent = ''; }, 2500);
+    }).catch(function() {
+      fallbackCopy(text);
+    });
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+function fallbackCopy(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    document.getElementById('copy-confirm').textContent = '✓ Copied to clipboard!';
+    setTimeout(function() { document.getElementById('copy-confirm').textContent = ''; }, 2500);
+  } catch(e) {
+    document.getElementById('copy-confirm').textContent = 'Copy failed — try Share instead';
+  }
+  document.body.removeChild(ta);
+}
+
+function shareGroceryList() {
+  var text = buildGroceryText();
+  if (navigator.share) {
+    navigator.share({
+      title: 'Dinder — Grocery List',
+      text: text
+    }).catch(function() {
+      // User cancelled share, that's fine
+    });
+  } else {
+    // Fallback: copy instead
+    copyGroceryList();
+    document.getElementById('copy-confirm').textContent = '✓ Copied! (Share not supported on this device)';
+    setTimeout(function() { document.getElementById('copy-confirm').textContent = ''; }, 3000);
+  }
+}
+
+function toggleGrocery(el) {
+  var item = el.parentElement;
+  if (item.classList.contains('checked')) {
+    item.classList.remove('checked');
+    el.classList.remove('done');
+    el.textContent = '';
+  } else {
+    item.classList.add('checked');
+    el.classList.add('done');
+    el.textContent = '✓';
+  }
+}
+
+// ── Sounds ────────────────────────────────
+var audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function playSwipeSound(liked) {
+  try {
+    var ctx = getCtx();
+    var o = ctx.createOscillator();
+    var g = ctx.createGain();
+    o.type = 'sine';
+    if (liked) {
+      o.frequency.setValueAtTime(500, ctx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(800, ctx.currentTime + 0.1);
+    } else {
+      o.frequency.setValueAtTime(400, ctx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(200, ctx.currentTime + 0.1);
+    }
+    g.gain.setValueAtTime(0.1, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(ctx.currentTime); o.stop(ctx.currentTime + 0.15);
+  } catch(e) {}
+}
+
+// ── Disconnect ────────────────────────────
+socket.on('player-left', function(data) {
+  // Handled gracefully — session continues
+});
+
+// ── Enter key ─────────────────────────────
+document.getElementById('join-code').addEventListener('keyup', function(e) { if (e.key === 'Enter') joinSession(); });
+</script>
+</body>
+</html>

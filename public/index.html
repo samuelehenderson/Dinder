@@ -225,6 +225,11 @@
   <div class="gap"></div>
   <h2>🛒 Grocery List</h2>
   <p class="sub" id="grocery-count"></p>
+  <div style="display:flex;gap:8px;justify-content:center;margin:6px 0">
+    <button class="btn btn-outline btn-sm" onclick="copyGroceryList()">📋 Copy List</button>
+    <button class="btn btn-primary btn-sm" onclick="shareGroceryList()">📤 Share</button>
+  </div>
+  <p class="sub" id="copy-confirm" style="color:var(--green);min-height:1.2em"></p>
   <div id="grocery-list" style="display:flex;flex-direction:column;gap:4px;width:100%"></div>
   <div class="gap"></div>
   <button class="btn btn-primary" onclick="location.reload()">New Session</button>
@@ -565,8 +570,11 @@ function submitMealPlan() {
 
 // ── Grocery list ──────────────────────────
 var DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+var currentGroceryData = null;
 
 socket.on('grocery-list', function(data) {
+  currentGroceryData = data;
+
   // Weekly plan
   var planEl = document.getElementById('week-plan');
   planEl.innerHTML = '';
@@ -582,6 +590,7 @@ socket.on('grocery-list', function(data) {
 
   // Grocery list
   document.getElementById('grocery-count').textContent = data.groceries.length + ' items';
+  document.getElementById('copy-confirm').textContent = '';
   var listEl = document.getElementById('grocery-list');
   listEl.innerHTML = '';
   data.groceries.forEach(function(g) {
@@ -596,6 +605,69 @@ socket.on('grocery-list', function(data) {
 
   showScreen('screen-grocery');
 });
+
+function buildGroceryText() {
+  if (!currentGroceryData) return '';
+  var text = '🍽️ DINDER — This Week\'s Dinners\n';
+  text += '━━━━━━━━━━━━━━━━━━━━━\n';
+  for (var i = 0; i < currentGroceryData.meals.length && i < 7; i++) {
+    text += DAYS[i] + ': ' + currentGroceryData.meals[i].emoji + ' ' + currentGroceryData.meals[i].name + '\n';
+  }
+  text += '\n🛒 GROCERY LIST (' + currentGroceryData.groceries.length + ' items)\n';
+  text += '━━━━━━━━━━━━━━━━━━━━━\n';
+  currentGroceryData.groceries.forEach(function(g) {
+    text += '☐ ' + g.item + '\n';
+  });
+  return text;
+}
+
+function copyGroceryList() {
+  var text = buildGroceryText();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() {
+      document.getElementById('copy-confirm').textContent = '✓ Copied to clipboard!';
+      setTimeout(function() { document.getElementById('copy-confirm').textContent = ''; }, 2500);
+    }).catch(function() {
+      fallbackCopy(text);
+    });
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+function fallbackCopy(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    document.getElementById('copy-confirm').textContent = '✓ Copied to clipboard!';
+    setTimeout(function() { document.getElementById('copy-confirm').textContent = ''; }, 2500);
+  } catch(e) {
+    document.getElementById('copy-confirm').textContent = 'Copy failed — try Share instead';
+  }
+  document.body.removeChild(ta);
+}
+
+function shareGroceryList() {
+  var text = buildGroceryText();
+  if (navigator.share) {
+    navigator.share({
+      title: 'Dinder — Grocery List',
+      text: text
+    }).catch(function() {
+      // User cancelled share, that's fine
+    });
+  } else {
+    // Fallback: copy instead
+    copyGroceryList();
+    document.getElementById('copy-confirm').textContent = '✓ Copied! (Share not supported on this device)';
+    setTimeout(function() { document.getElementById('copy-confirm').textContent = ''; }, 3000);
+  }
+}
 
 function toggleGrocery(el) {
   var item = el.parentElement;
